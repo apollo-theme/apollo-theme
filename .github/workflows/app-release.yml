@@ -15,7 +15,7 @@ jobs:
         run: python3 scripts/app_release.py --check-tag "$TAG" --github-env "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         if: env.APP == 'vscode'
-        with: { node-version: "22", cache: npm, cache-dependency-path: vscode/package-lock.json }
+        with: { node-version: "26", cache: npm, cache-dependency-path: vscode/package-lock.json }
       - if: env.APP == 'vscode'
         run: npm ci
         working-directory: vscode

@@ -9,13 +9,18 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run; runs on the default branch always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   validate:
     name: Validate (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -38,18 +43,53 @@ jobs:
           python-version: "3.11"
       - run: python3 scripts/app_release.py --check-all
 
+  # GitHub runs few macOS jobs at once, so every macOS check shares this one. Each step runs even
+  # after another failed, as separate jobs would.
   smoke:
-    name: Smoke install (macOS)
+    name: macOS checks
     runs-on: macos-15
-    env:
-      APOLLO_SMOKE_REQUIRED: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # plutil lints these three themes. They run before Homebrew adds anything to PATH.
+      - name: Validate Xcode theme
+        if: ${{ !cancelled() }}
+        working-directory: xcode
+        run: python3 scripts/check.py
+      - name: Validate iTerm2 theme
+        if: ${{ !cancelled() }}
+        working-directory: iterm2
+        run: python3 scripts/check.py
+      - name: Validate Apple Terminal theme
+        if: ${{ !cancelled() }}
+        working-directory: apple-terminal
+        run: python3 scripts/check.py
       - name: Install smoke-test applications
+        if: ${{ !cancelled() }}
         run: brew install vim neovim tmux rmux bat eza
       - name: Confirm preinstalled PowerShell
+        if: ${{ !cancelled() }}
         run: pwsh --version
-      - run: python3 -m unittest tests.test_smoke_install -v
+      - name: Smoke install
+        if: ${{ !cancelled() }}
+        env:
+          APOLLO_SMOKE_REQUIRED: "1"
+        run: python3 -m unittest tests.test_smoke_install -v
+      # The same checks as the validate job.
+      - uses: actions/setup-python@v5
+        if: ${{ !cancelled() }}
+        with:
+          python-version: "3.11"
+      - name: Validate generated files
+        if: ${{ !cancelled() }}
+        run: python scripts/generate.py --check
+      - name: Validate themes
+        if: ${{ !cancelled() }}
+        run: python scripts/check.py
+      - name: Validate with unit tests
+        if: ${{ !cancelled() }}
+        run: python -m unittest discover -s tests -v
 
   sonicterm:
     runs-on: ubuntu-latest
@@ -94,7 +134,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 26
           cache: npm
           cache-dependency-path: firefox/package-lock.json
       - uses: actions/setup-python@v5
@@ -126,7 +166,7 @@ jobs:
           python-version: "3.12"
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26"
           cache: npm
           cache-dependency-path: vscode/package-lock.json
       - run: npm ci
@@ -215,7 +255,7 @@ jobs:
         run: python3 scripts/check.py
 
   xcode:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: xcode
@@ -351,7 +391,7 @@ jobs:
         run: python3 -m unittest discover -s tests -v
 
   iterm2:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: iterm2
@@ -361,7 +401,7 @@ jobs:
         run: python3 scripts/check.py
 
   apple-terminal:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: apple-terminal

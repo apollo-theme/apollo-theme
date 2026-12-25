@@ -61,10 +61,42 @@ class CiTests(unittest.TestCase):
         self.assertIn("working-directory: visual-studio", found["visual-studio-windows"])
 
     def test_validate_covers_three_platforms(self):
-        self.assertIn("ubuntu-latest, macos-latest, windows-latest", jobs()["validate"])
+        validate, mac = jobs()["validate"], jobs()["smoke"]
+        self.assertIn("os: [ubuntu-latest, windows-latest]", validate)
+        self.assertIn("runs-on: macos-15", mac)
+        for line in (
+            "fetch-depth: 0",
+            'python-version: "3.11"',
+            "run: python scripts/generate.py --check",
+            "run: python scripts/check.py",
+            "run: python -m unittest discover -s tests -v",
+        ):
+            with self.subTest(line=line):
+                self.assertIn(line, validate)
+                self.assertIn(line, mac)
+
+    def test_one_macos_job_runs_every_macos_check(self):
+        found = jobs()
+        self.assertEqual(["smoke"], [name for name, body in found.items() if "macos" in body])
+        steps = found["smoke"].split("\n      - ")[1:]
+        self.assertIn("fetch-depth: 0", steps[0])
+        # plutil lints these themes, before Homebrew can put another tool first on PATH.
+        brew = next(i for i, step in enumerate(steps) if "brew install" in step)
+        for slug in ("xcode", "iterm2", "apple-terminal"):
+            with self.subTest(slug=slug):
+                index = next(i for i, step in enumerate(steps) if f"working-directory: {slug}\n" in step)
+                self.assertLess(index, brew)
+                self.assertIn("run: python3 scripts/check.py", steps[index])
+        # One failed check must not hide the others, as when each had its own job.
+        for step in steps[1:]:
+            with self.subTest(step=step.splitlines()[0]):
+                self.assertIn("if: ${{ !cancelled() }}", step)
 
     def test_smoke_requires_installed_apps(self):
-        self.assertIn('APOLLO_SMOKE_REQUIRED: "1"', jobs()["smoke"])
+        steps = [step for step in jobs()["smoke"].split("\n      - ")[1:] if "APOLLO_SMOKE_REQUIRED" in step]
+        self.assertEqual(1, len(steps))
+        self.assertIn('APOLLO_SMOKE_REQUIRED: "1"', steps[0])
+        self.assertIn("tests.test_smoke_install", steps[0])
 
     def test_smoke_uses_preinstalled_pwsh(self):
         smoke = jobs()["smoke"]
