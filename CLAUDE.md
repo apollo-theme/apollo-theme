@@ -77,7 +77,7 @@ python3 -m unittest tests.test_palette.PaletteTests.test_terminal_slots -v
 
 Each app's `CLAUDE.md` documents its generation and validation commands, plus app-native smoke or packaging commands where that ecosystem has them. Run those commands inside the folder when its artifact or mapping changes. The default root gate is portable: it verifies the folder layout, the palette pin, palette identity, exact app snapshots, README contracts, and generated-file drift. Add `--native` only on a machine with the relevant applications installed.
 
-CI is `.github/workflows/ci.yml`: a `validate` job on three operating systems, a `smoke` job on macOS that installs the clone-based apps and runs `tests.test_smoke_install`, and one job per app that runs that folder's own checks.
+CI is `.github/workflows/ci.yml`: a `validate` job on Linux and Windows, one `smoke` job for every macOS check (the `validate` commands, the `plutil` checks of the Xcode, iTerm2 and Apple Terminal themes, and `tests.test_smoke_install` against the clone-based apps), and one job per app that runs that folder's own checks. Add new macOS checks to `smoke`, not to a new macOS job: GitHub runs only five macOS jobs at once.
 
 `scripts/verify_migration.py` and `scripts/restore_releases.py` are one-time tools from consolidating the per-app repositories into this monorepo (verifying folder history and recreating releases under `<slug>-<tag>` tags). They are not part of the ordinary workflow.
 
